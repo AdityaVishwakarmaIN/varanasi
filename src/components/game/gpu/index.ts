@@ -3,6 +3,10 @@
  *
  * Public surface for wiring the GPU path into the game. The default renderer stays
  * Canvas2D; this backend is opt-in behind a flag (NEXT_PUBLIC_GPU_RENDERER).
+ *
+ * Every runtime export here pulls in pixi.js: import it only with `import type` or a dynamic
+ * `import()`, so pixi.js stays out of the default bundle. The backend-agnostic `interpolate` helpers
+ * are imported from './interpolate' directly.
  */
 export type { IsoRenderer, IsoImageSource } from './IsoRenderer';
 export { TextureCache } from './textures';

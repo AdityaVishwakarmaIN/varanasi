@@ -148,7 +148,9 @@ import { getToolDisplay } from '@/games/isocity/maps/varanasiCatalog';
 import { useLightingSystem } from '@/components/game/lightingSystem';
 import { RenderWorkerManager } from '@/workers/renderWorkerManager';
 // P4: GPU (PixiJS v8) backend — opt-in, flag-gated. See src/components/game/gpu/.
-import { createPixiApp, LayerStack, PixiRenderer, FixedTimestepClock } from '@/components/game/gpu';
+// pixi.js stays out of the default bundle: the GPU backend is loaded on demand in the GPU init effect.
+import type { PixiAppOptions, PixiRenderer } from '@/components/game/gpu';
+import { FixedTimestepClock } from '@/components/game/gpu/interpolate';
 import { markPhase as tempMarkPhase, endPhase as tempEndPhase, recordEvent as tempRecordEvent } from '@/lib/debug/tempRecorder'; // TEMP-RECORDER
 import type { Application } from 'pixi.js';
 import { getCityFloodMask, getCityFloodRisk, getCitySiltMask } from '@/lib/floodSim';
@@ -3523,9 +3525,18 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
     host.appendChild(canvas);
     let disposed = false;
     let app: Application | null = null;
-    const layers = new LayerStack();
-    const renderer = new PixiRenderer(canvas, layers);
-    renderer.enableBitmapText(); // Step 7: route fillText/strokeText labels through BitmapText
+    // Loads the GPU backend (and pixi.js) on demand, so Canvas2D players never download it, then
+    // starts the app with its layers and renderer. Cleaned up while the module was loading: no app is
+    // started, and the rejection is ignored by the catch below (it only reports while not disposed).
+    // A failed load is reported like any other start-up failure (the session falls back to Canvas2D).
+    const createPixiApp = async (options: PixiAppOptions) => {
+      const gpu = await import('@/components/game/gpu');
+      if (disposed) throw new Error('GPU renderer disposed while loading');
+      const layers = new gpu.LayerStack();
+      const renderer = new gpu.PixiRenderer(canvas, layers);
+      renderer.enableBitmapText(); // Step 7: route fillText/strokeText labels through BitmapText
+      return { app: await gpu.createPixiApp(options), layers, renderer };
+    };
     const onContextLost = (event: Event) => {
       event.preventDefault();
       reportGpuFailure('WebGL context lost');
@@ -3536,18 +3547,18 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
       .then((created) => {
         tempEndPhase('gpu:createPixiApp'); // TEMP-RECORDER
         if (disposed) {
-          created.destroy(true);
+          created.app.destroy(true);
           return;
         }
         // The size may have changed while Pixi was starting
-        created.renderer.resize(canvasSizeRef.current.width, canvasSizeRef.current.height);
+        created.app.renderer.resize(canvasSizeRef.current.width, canvasSizeRef.current.height);
         // PERF: the effects loop calls render() itself every frame; Pixi's own ticker would render
         // the whole scene a second time per frame.
-        created.stop();
-        created.stage.addChild(layers.root);
-        app = created;
-        pixiAppRef.current = created;
-        pixiRendererRef.current = renderer;
+        created.app.stop();
+        created.app.stage.addChild(created.layers.root);
+        app = created.app;
+        pixiAppRef.current = created.app;
+        pixiRendererRef.current = created.renderer;
         // Retained layers (base/buildings/hover) are drawn by the main render effect: redraw now.
         setImageLoadVersion(v => v + 1);
       })
