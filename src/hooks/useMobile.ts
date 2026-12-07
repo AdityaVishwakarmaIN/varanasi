@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { isMobile, isTablet, isMobileOnly } from 'react-device-detect';
+import { isMobile, isTablet, isMobileOnly } from '@/lib/device';
 
 interface UseMobileReturn {
   isMobileDevice: boolean;

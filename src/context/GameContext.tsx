@@ -75,7 +75,7 @@ import {
   setIsoCityGridVersions,
   type IsoCityGridBuffer,
 } from '@/games/isocity/gridBuffer';
-import { isMobile } from 'react-device-detect';
+import { isMobile } from '@/lib/device';
 import { createNewGameState, type NewGameOptions } from '@/lib/newGame';
 import { acceptEmergencyLoan as acceptLoan, declineEmergencyLoan as declineLoan } from '@/lib/failure';
 import { playSfx } from '@/lib/audio';
