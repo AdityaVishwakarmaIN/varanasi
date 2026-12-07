@@ -1,5 +1,5 @@
 import { renderLightingFrame } from '@/components/game/lightingRenderer';
-import { createPixiApp, LayerStack, PixiRenderer } from '@/components/game/gpu';
+import type { PixiRenderer } from '@/components/game/gpu';
 import { decodeEntityFrame, type DecodedEntityFrame } from './entityFrameCodec';
 import type { Application } from 'pixi.js';
 import type {
@@ -36,11 +36,14 @@ function ensurePixi(viewport: RenderWorkerViewportState): void {
   const canvas = canvases.gpu;
   canvas.width = viewport.canvasSize.width;
   canvas.height = viewport.canvasSize.height;
-  const layers = new LayerStack();
-  const renderer = new PixiRenderer(canvas, layers);
-  pixiRenderer = renderer;
-  createPixiApp({ canvas, width: canvas.width, height: canvas.height })
-    .then((app) => {
+  // The backend (and pixi.js) is loaded only once a 'gpu' canvas arrives: this worker also hosts
+  // the Canvas2D lighting, and that path must not pull pixi.js in.
+  import('@/components/game/gpu')
+    .then(async ({ createPixiApp, LayerStack, PixiRenderer }) => {
+      const layers = new LayerStack();
+      const renderer = new PixiRenderer(canvas, layers);
+      pixiRenderer = renderer;
+      const app = await createPixiApp({ canvas, width: canvas.width, height: canvas.height });
       app.stage.addChild(layers.root);
       pixiApp = app;
       renderGpu(viewport);
