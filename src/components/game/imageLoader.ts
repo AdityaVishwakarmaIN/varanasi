@@ -12,8 +12,6 @@ const COLOR_THRESHOLD = SPRITE_KEY_THRESHOLD;
 // Image cache for building sprites
 const imageCache = new Map<string, HTMLImageElement>();
 
-// Track WebP support (detected once on first use)
-let webpSupported: boolean | null = null;
 
 // Event emitter for image loading progress (to trigger re-renders)
 type ImageLoadCallback = () => void;
@@ -85,37 +83,10 @@ function applyBackgroundFilter(
 }
 
 /**
- * Check if the browser supports WebP format
- * Uses a small test image to detect support
+ * Resolve an asset path to its WebP file (all sprite/building assets are shipped as WebP).
  */
-async function checkWebPSupport(): Promise<boolean> {
-  if (webpSupported !== null) {
-    return webpSupported;
-  }
-  
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      webpSupported = img.width > 0 && img.height > 0;
-      resolve(webpSupported);
-    };
-    img.onerror = () => {
-      webpSupported = false;
-      resolve(false);
-    };
-    // Tiny 1x1 WebP image
-    img.src = 'data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=';
-  });
-}
-
-/**
- * Get the WebP path for a PNG image
- */
-function getWebPPath(src: string): string | null {
-  if (src.endsWith('.png')) {
-    return src.replace(/\.png$/, '.webp');
-  }
-  return null;
+function resolveAssetPath(src: string): string {
+  return src.endsWith('.png') ? src.replace(/\.png$/, '.webp') : src;
 }
 
 /**
@@ -187,28 +158,13 @@ export async function loadImage(src: string): Promise<HTMLImageElement> {
   if (imageCache.has(src)) {
     return imageCache.get(src)!;
   }
-  
-  // Check if we should try WebP
-  const webpPath = getWebPPath(src);
-  if (webpPath) {
-    const supportsWebP = await checkWebPSupport();
-    
-    if (supportsWebP) {
-      // Try loading WebP first
-      try {
-        const img = await loadImageDirect(webpPath);
-        // Also cache under the PNG path for future lookups
-        imageCache.set(src, img);
-        return img;
-      } catch {
-        // WebP failed (file might not exist), fall back to PNG
-        console.debug(`WebP not available for ${src}, using PNG`);
-      }
-    }
+
+  const assetPath = resolveAssetPath(src);
+  const img = await loadImageDirect(assetPath);
+  if (assetPath !== src) {
+    imageCache.set(src, img);
   }
-  
-  // Load PNG directly
-  return loadImageDirect(src);
+  return img;
 }
 
 /**
@@ -327,26 +283,19 @@ function filterInWorker(worker: Worker, path: string): Promise<Blob> {
 }
 
 /**
- * Fetch + decode + key out + encode in a worker (WebP first when supported, then the PNG).
+ * Fetch + decode + key out + encode in a worker (WebP only).
  * Resolves null when no worker can be used; rejects with SpriteFetchError when the file is missing.
  */
 async function loadFilteredInWorker(src: string): Promise<HTMLImageElement | null> {
-  const webpPath = getWebPPath(src);
-  const candidates = webpPath && (await checkWebPSupport()) ? [webpPath, src] : [src];
-  let lastError: unknown = null;
-  for (const path of candidates) {
-    const worker = getFilterWorker();
-    if (!worker) return null;
-    try {
-      return await imageFromBlob(await filterInWorker(worker, path));
-    } catch (error) {
-      lastError = error;
-      // Only a missing file moves on to the next candidate; anything else (no OffscreenCanvas 2D,
-      // a codec error, the worker died) is the caller's cue to filter on the main thread.
-      if (!(error instanceof SpriteFetchError)) return null;
-    }
+  const worker = getFilterWorker();
+  if (!worker) return null;
+  const assetPath = resolveAssetPath(src);
+  try {
+    return await imageFromBlob(await filterInWorker(worker, assetPath));
+  } catch (error) {
+    if (error instanceof SpriteFetchError) throw error;
+    return null;
   }
-  throw lastError instanceof Error ? lastError : new SpriteFetchError(`Failed to load sprite sheet ${src}`);
 }
 
 function loadUncachedImage(src: string): Promise<HTMLImageElement> {
@@ -360,12 +309,7 @@ function loadUncachedImage(src: string): Promise<HTMLImageElement> {
 
 /** Main-thread fallback: load the unfiltered sheet WITHOUT caching or announcing it, then filter it. */
 async function loadFilteredOnMainThread(src: string): Promise<HTMLImageElement> {
-  const webpPath = getWebPPath(src);
-  let raw: HTMLImageElement | null = null;
-  if (webpPath && (await checkWebPSupport())) {
-    raw = await loadUncachedImage(webpPath).catch(() => null);
-  }
-  if (!raw) raw = await loadUncachedImage(src);
+  const raw = await loadUncachedImage(resolveAssetPath(src));
   return filterBackgroundColor(raw);
 }
 

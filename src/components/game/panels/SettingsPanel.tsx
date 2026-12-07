@@ -619,38 +619,8 @@ export function SettingsPanel() {
             <Button variant="outline" className="w-full mt-2" onClick={() => { if (loadBenchmarkCity(160, loadState)) setActivePanel('none'); }}>
               {m(UI_LABELS.benchmarkLarge)}
             </Button>
-            <Button variant="outline" className="w-full mt-2" onClick={() => loadExampleState('example_state.json', loadState, setActivePanel)}>
-              Load Example State
-            </Button>
-            <Button variant="outline" className="w-full mt-2" onClick={() => loadExampleState('example_state_2.json', loadState, setActivePanel)}>
-              Load Example State 2
-            </Button>
-            <Button variant="outline" className="w-full mt-2" onClick={() => loadExampleState('example_state_3.json', loadState, setActivePanel)}>
-              Load Example State 3
-            </Button>
-            <Button variant="outline" className="w-full mt-2" onClick={() => loadExampleState('example_state_4.json', loadState, setActivePanel)}>
-              Load Example State 4
-            </Button>
-            <Button variant="outline" className="w-full mt-2" onClick={() => loadExampleState('example_state_5.json', loadState, setActivePanel)}>
-              Load Example State 5
-            </Button>
-            <Button variant="outline" className="w-full mt-2" onClick={() => loadExampleState('example_state_6.json', loadState, setActivePanel)}>
-              Load Example State 6
-            </Button>
-            <Button variant="outline" className="w-full mt-2" onClick={() => loadExampleState('example_state_7.json', loadState, setActivePanel)}>
-              Load Example State 7
-            </Button>
-            <Button variant="outline" className="w-full mt-2" onClick={() => loadExampleState('example_state_8.json', loadState, setActivePanel)}>
-              Load Example State 8
-            </Button>
             <Button variant="outline" className="w-full mt-2" onClick={() => loadExampleState('example_state_9.json', loadState, setActivePanel)}>
               Load Example State 9
-            </Button>
-            <Button variant="outline" className="w-full mt-2" onClick={() => loadExampleState('example_state_10.json', loadState, setActivePanel)}>
-              Load Example State 10
-            </Button>
-            <Button variant="outline" className="w-full mt-2" onClick={() => loadExampleState('example_state_11.json', loadState, setActivePanel)}>
-              Load Example State 11
             </Button>
             </>)}
             <div className={devMode ? 'mt-4 pt-4 border-t border-chrome-border' : ''}>

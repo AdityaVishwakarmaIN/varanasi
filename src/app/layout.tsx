@@ -75,7 +75,7 @@ export default async function RootLayout({ children }: {children: React.ReactNod
   <html className={`dark ${rozha.variable} ${dmSans.variable}`} lang={await getLocale()} suppressHydrationWarning>
       <head>
         <meta name="mobile-web-app-capable" content="yes" />
-        <link rel="apple-touch-icon" href="/assets/buildings/residential.png" />
+        <link rel="apple-touch-icon" href="/assets/buildings/residential.webp" />
         {/* Preload critical game assets - WebP for browsers that support it */}
         <link
         rel="preload"
