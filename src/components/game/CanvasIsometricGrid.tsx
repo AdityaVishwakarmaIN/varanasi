@@ -149,7 +149,6 @@ import { useLightingSystem } from '@/components/game/lightingSystem';
 import { RenderWorkerManager } from '@/workers/renderWorkerManager';
 // P4: GPU (PixiJS v8) backend — opt-in, flag-gated. See src/components/game/gpu/.
 import { createPixiApp, LayerStack, PixiRenderer, FixedTimestepClock } from '@/components/game/gpu';
-import { markPhase as tempMarkPhase, endPhase as tempEndPhase, recordEvent as tempRecordEvent } from '@/lib/debug/tempRecorder'; // TEMP-RECORDER
 import type { Application } from 'pixi.js';
 import { getCityFloodMask, getCityFloodRisk, getCitySiltMask } from '@/lib/floodSim';
 import { drawFloodMask } from '@/components/game/floodDraw';
@@ -1325,7 +1324,6 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
         // The map still opens; buildings from these sheets are drawn as placeholders
         console.warn('[startup] sprite sheets failed to load; drawing placeholders for them:', failed);
       }
-      tempRecordEvent('startup:spritesSettled', { count: names.length, failed }); // TEMP-RECORDER
       if (cancelled) return;
       spritesReadyRef.current = true;
       setImageLoadVersion(v => v + 1);
@@ -3531,10 +3529,8 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
       reportGpuFailure('WebGL context lost');
     };
     canvas.addEventListener('webglcontextlost', onContextLost);
-    tempMarkPhase('gpu:createPixiApp', { ...canvasSizeRef.current }); // TEMP-RECORDER
     createPixiApp({ canvas, width: canvasSizeRef.current.width, height: canvasSizeRef.current.height })
       .then((created) => {
-        tempEndPhase('gpu:createPixiApp'); // TEMP-RECORDER
         if (disposed) {
           created.destroy(true);
           return;
@@ -3552,7 +3548,6 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
         setImageLoadVersion(v => v + 1);
       })
       .catch((error: unknown) => {
-        tempEndPhase('gpu:createPixiApp'); // TEMP-RECORDER
         if (!disposed) reportGpuFailure(error);
       });
     return () => {
@@ -3560,7 +3555,6 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
       canvas.removeEventListener('webglcontextlost', onContextLost);
       pixiAppRef.current = null;
       pixiRendererRef.current = null;
-      tempRecordEvent('gpu:destroyPixiApp', { hadApp: !!app }); // TEMP-RECORDER
       if (app) app.destroy(true);
       canvas.remove();
     };
@@ -3569,7 +3563,6 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
   // Canvas size changes (container resize, the player's quality setting) resize the running renderer in place.
   useEffect(() => {
     canvasSizeRef.current = { width: canvasSize.width, height: canvasSize.height };
-    tempRecordEvent('canvas:resize', { width: canvasSize.width, height: canvasSize.height, gpu: !!pixiAppRef.current }); // TEMP-RECORDER
     pixiAppRef.current?.renderer.resize(canvasSize.width, canvasSize.height);
   }, [canvasSize.width, canvasSize.height]);
 
@@ -3610,8 +3603,6 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
     const startup = startupRef.current;
     if (startup.revealed) return;
     disarmAutoQuality();
-    tempRecordEvent('startup:veilShown', { gpu: gpuEnabledRef.current }); // TEMP-RECORDER
-    const mountedAt = performance.now();
     let frameId = 0;
     let readyFrames = 0;
     const reveal = (reason: 'ready' | 'timeout') => {
@@ -3629,7 +3620,6 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
       if (reason === 'timeout') {
         console.warn(`[startup] map not ready after ${STARTUP_VEIL_MAX_MS / 1000} s; revealing it anyway. Signals:`, signals);
       }
-      tempRecordEvent('startup:veilHidden', { reason, ms: Math.round(performance.now() - mountedAt), ...signals }); // TEMP-RECORDER
       armAutoQuality(performance.now());
       setVeilLifting(true);
     };
