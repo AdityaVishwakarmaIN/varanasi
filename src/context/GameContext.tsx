@@ -132,9 +132,7 @@ type GameContextValue = {
   endPlacementStroke: () => void;
   /** Undoes the last build / bulldoze (up to 10 deep). Returns false when there is nothing to undo. */
   undoLast: () => boolean;
-  setPlaceCallback: (callback: ((args: { x: number; y: number; tool: Tool }) => void) | null) => void;
   finishTrackDrag: (pathTiles: { x: number; y: number }[], trackType: 'road' | 'rail', isRemote?: boolean) => void; // Create bridges after road/rail drag
-  setBridgeCallback: (callback: ((args: { pathTiles: { x: number; y: number }[]; trackType: 'road' | 'rail' }) => void) | null) => void;
   connectToCity: (cityId: string) => void;
   discoverCity: (cityId: string) => void;
   checkAndDiscoverCities: (onDiscover?: (city: { id: string; direction: 'north' | 'south' | 'east' | 'west'; name: string }) => void) => void;
@@ -504,10 +502,6 @@ export function GameProvider({
   const [pausedByPlayer, setPausedByPlayer] = useState(false);
   const hasLoadedRef = useRef(false);
   
-  // Callback for multiplayer action broadcast
-  const placeCallbackRef = useRef<((args: { x: number; y: number; tool: Tool }) => void) | null>(null);
-  const bridgeCallbackRef = useRef<((args: { pathTiles: { x: number; y: number }[]; trackType: 'road' | 'rail' }) => void) | null>(null);
-  
   // Sprite pack state
   const [currentSpritePack, setCurrentSpritePack] = useState<SpritePack>(() => getSpritePack(DEFAULT_SPRITE_PACK_ID));
   
@@ -648,7 +642,7 @@ export function GameProvider({
       if (cancelled) return;
       setSavedCities(cities);
 
-      // Load game state (unless startFresh is true - used for co-op to start with a new city)
+      // Load game state (unless startFresh is true - a new game starts with a new city)
       const loaded: AutosaveLoadResult = startFresh ? { status: 'none' } : await loadGameState();
       if (cancelled) return;
       // TEMP-RECORDER: how the session's city was obtained (autosave / fresh / corrupt)
@@ -984,8 +978,7 @@ export function GameProvider({
   // TEMP-RECORDER: per-batch placement tally (placeAtTile inside placeBatch is summarised, not logged per tile)
   const tempBatchRef = useRef<{ tiles: number; counts: Record<string, number> } | null>(null);
   const placeAtTile = useCallback((x: number, y: number, isRemote = false): PlaceResult => {
-    // For multiplayer broadcast, we need to capture the tool synchronously
-    // before React batches the setState. We read from the latest state ref.
+    // Capture the tool synchronously before React batches the setState.
     const currentTool = latestStateRef.current.selectedTool;
     // Map-hidden tools (e.g. subway, terraform on Varanasi) can never be used, even if selected somehow.
     if (!isToolAvailable(currentTool, latestStateRef.current.mapId)) return 'unchanged';
@@ -1050,8 +1043,7 @@ export function GameProvider({
       return deferRecalcRef.current ? nextState : recalculateDerivedState(nextState);
     };
 
-    // Multiplayer actions are broadcast tile by tile, so only a solo city can be undone.
-    const recordUndo = !isRemote && !placeCallbackRef.current;
+    const recordUndo = !isRemote;
     const before = latestStateRef.current;
     const after = commit((prev) => {
       const next = applyPlacement(prev);
@@ -1063,12 +1055,6 @@ export function GameProvider({
     // S5-T9: sound for a local build/road/bulldoze that actually changed the tile.
     const sfx = isRemote ? null : sfxForTool(currentTool);
     if (sfx && after.grid[y]?.[x] !== before.grid[y]?.[x]) playSfx(sfx);
-
-    // Broadcast to multiplayer if this is a local action (not remote)
-    // We use the tool captured before setState since React 18 batches async
-    if (!isRemote && currentTool !== 'select' && placeCallbackRef.current) {
-      placeCallbackRef.current({ x, y, tool: currentTool });
-    }
     // TEMP-RECORDER: each placement outside a batch; inside a batch only the first 3 plus a tally
     if (process.env.NODE_ENV === 'development') {
       const batch = tempBatchRef.current;
@@ -1140,14 +1126,9 @@ export function GameProvider({
       const bridged = createBridgesOnPath(prev, pathTiles, trackType);
       if (bridged === prev) return prev;
       // Bridges built by a drag join that drag's undo entry
-      if (!isRemote && !placeCallbackRef.current) rememberForUndo(prev, bridged, trackType);
+      if (!isRemote) rememberForUndo(prev, bridged, trackType);
       return recalculateDerivedState(bridged);
     });
-
-    // Broadcast to multiplayer if this is a local action (not remote)
-    if (!isRemote && bridgeCallbackRef.current) {
-      bridgeCallbackRef.current({ pathTiles, trackType });
-    }
   }, [commit, rememberForUndo]);
 
   const undoLast = useCallback((): boolean => {
@@ -1319,17 +1300,8 @@ export function GameProvider({
       // No refund for a landmark: only the normal bulldoze cost is paid
       return recalculateDerivedState({ ...next, stats: { ...next.stats, money: next.stats.money - cost } });
     });
-    placeCallbackRef.current?.({ x: pending.x, y: pending.y, tool: 'bulldoze' });
   }, [pendingLandmarkBulldoze, commit]);
 
-  
-  const setPlaceCallback = useCallback((callback: ((args: { x: number; y: number; tool: Tool }) => void) | null) => {
-    placeCallbackRef.current = callback;
-  }, []);
-
-  const setBridgeCallback = useCallback((callback: ((args: { pathTiles: { x: number; y: number }[]; trackType: 'road' | 'rail' }) => void) | null) => {
-    bridgeCallbackRef.current = callback;
-  }, []);
 
   const setSpritePack = useCallback((packId: string) => {
     const pack = getSpritePack(packId);
@@ -1819,9 +1791,7 @@ export function GameProvider({
     endPlacementStroke,
     undoLast,
     upgradeServiceBuilding: upgradeServiceBuildingHandler,
-    setPlaceCallback,
     finishTrackDrag,
-    setBridgeCallback,
     connectToCity,
     discoverCity,
     checkAndDiscoverCities,

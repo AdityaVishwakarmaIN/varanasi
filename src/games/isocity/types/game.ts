@@ -299,5 +299,6 @@ export interface SavedCityMeta {
   month: number;
   gridSize: number;
   savedAt: number;
+  /** Set on cities from the removed co-op mode; the home page hides them. */
   roomCode?: string;
 }

@@ -2,11 +2,10 @@
 // Manages a Web Worker for off-main-thread serialization, compression, and decompression
 // Uses Next.js built-in worker bundling (bundles lz-string with the worker)
 
-import { compressToUTF16, decompressFromUTF16, compressToEncodedURIComponent } from 'lz-string';
+import { compressToUTF16, decompressFromUTF16 } from 'lz-string';
 import { stringifyInSlices } from '@/lib/storage/slicedStringify';
 
 type PendingRequest = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   resolve: (value: any) => void;
   reject: (error: Error) => void;
   timeoutId: ReturnType<typeof setTimeout>;
@@ -40,8 +39,6 @@ function initWorker(): boolean {
       
       if (error) {
         pending.reject(new Error(error));
-      } else if (type === 'compressed-transferred-uri') {
-        pending.resolve(compressed);
       } else if (type === 'compressed-transferred-parts') {
         pending.resolve(compressed);
       } else if (type === 'decompressed-parsed') {
@@ -200,61 +197,6 @@ export async function decompressAndParseAsync<T = unknown>(compressed: string): 
         resolve(JSON.parse(jsonString) as T);
       } catch {
         resolve(null);
-      }
-    }
-  });
-}
-
-/**
- * Serialize and compress for Supabase database (URI-safe encoding)
- * PERF: Uses Transferable ArrayBuffer to avoid expensive structuredClone!
- * Falls back to main thread if worker is not available
- */
-export async function serializeAndCompressForDBAsync(state: unknown): Promise<string> {
-  // Try to initialize worker if not already done
-  if (!worker && !initWorker()) {
-    // Fallback: serialize and compress on main thread
-    return compressToEncodedURIComponent(JSON.stringify(state));
-  }
-  
-  const id = ++requestId;
-  
-  return new Promise((resolve, reject) => {
-    const timeoutId = setTimeout(() => {
-      const pending = pendingRequests.get(id);
-      if (pending) {
-        pendingRequests.delete(id);
-        console.warn('Save worker timeout, falling back to main thread');
-        try {
-          const compressed = compressToEncodedURIComponent(JSON.stringify(state));
-          resolve(compressed);
-        } catch (error) {
-          reject(error);
-        }
-      }
-    }, 15000); // 15 second timeout for larger states
-    
-    pendingRequests.set(id, { resolve, reject, timeoutId });
-    
-    try {
-      // PERF: Serialize to JSON string, then encode to ArrayBuffer for zero-copy transfer
-      const jsonString = JSON.stringify(state);
-      const encoder = new TextEncoder();
-      const buffer = encoder.encode(jsonString).buffer;
-      
-      // Transfer the buffer (zero-copy, ownership moves to worker)
-      worker!.postMessage(
-        { type: 'compress-transferred-uri', id, buffer },
-        [buffer]
-      );
-    } catch (error) {
-      clearTimeout(timeoutId);
-      pendingRequests.delete(id);
-      try {
-        const compressed = compressToEncodedURIComponent(JSON.stringify(state));
-        resolve(compressed);
-      } catch (fallbackError) {
-        reject(fallbackError);
       }
     }
   });

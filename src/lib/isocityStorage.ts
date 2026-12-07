@@ -348,7 +348,7 @@ export async function loadIsoCitySavedCities(): Promise<SavedCityMeta[]> {
 
 /**
  * Read-modify-write the saved-cities index as one queued step, so concurrent
- * updates (game, co-op sync, home page) never overwrite each other.
+ * updates (game, home page) never overwrite each other.
  * Resolves with the new list. Rejects if the write fails.
  */
 export function updateIsoCitySavedCities(

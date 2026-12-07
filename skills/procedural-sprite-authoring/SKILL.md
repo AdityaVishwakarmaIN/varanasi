@@ -55,7 +55,6 @@ Almost every building is now drawn in code: a `draw(ctx, w, h, variant)` functio
 - A first view of many new types can exceed the 8 ms paint budget; the cache fills over several frames, so pop-in on first zoom is expected, stutter is not.
 
 ## Verify
-- Browser preview: `npm run dev`, open `/dev/sprites` (`src/app/dev/sprites/page.tsx`, scenes in `previewScenes.ts`; disabled in production) - every sprite x variant, light and dark backgrounds, a riverbank row of ghats, flipped ghats.
 - Headless sheet: `node scripts/sprite-preview/render.js <scratch>/sprites.png [type1,type2] [--abandoned]` (esbuild bundle of `entry.ts`, global Playwright). Write the PNG outside the repo and look at it.
 - Test: `npx vitest run src/components/game/procedural/__tests__/varanasiSprites.test.ts` (registry, sizes, placement, variants, every draw path in both orientations).
 - In game at three zoom levels on both renderers (skills/render-feature), then skills/verification-gate.
