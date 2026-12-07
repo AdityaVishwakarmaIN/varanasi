@@ -33,7 +33,6 @@ import {
   type RendererKind,
   type RendererSetting,
 } from '@/lib/rendererSelection';
-import { recordEvent as tempRecord } from '@/lib/debug/tempRecorder'; // TEMP-RECORDER
 
 export const GRAPHICS_STORAGE_KEYS = {
   quality: 'varanasi-graphics-quality',
@@ -130,15 +129,6 @@ function recompute(force = false): void {
     return;
   }
   snapshot = { qualitySetting, qualityLevel, rendererSetting, renderer, gpuFailed, renderDprCap };
-  // TEMP-RECORDER: renderer / quality changes (prime suspects for the hang)
-  if (process.env.NODE_ENV === 'development') {
-    tempRecord('graphics:change', {
-      force,
-      prev: { renderer: prev.renderer, qualityLevel: prev.qualityLevel, qualitySetting: prev.qualitySetting, rendererSetting: prev.rendererSetting, gpuFailed: prev.gpuFailed },
-      next: { renderer, qualityLevel, qualitySetting, rendererSetting, gpuFailed },
-      dprCap: renderDprCap,
-    });
-  }
   activePreset = QUALITY_PRESETS[qualityLevel];
   listeners.forEach((l) => l());
 }
@@ -159,7 +149,6 @@ export function initGraphicsSettings(isMobile: boolean): void {
 }
 
 export function setQualitySetting(setting: QualitySetting): void {
-  if (process.env.NODE_ENV === 'development') tempRecord('graphics:setQualitySetting', { setting }); // TEMP-RECORDER
   qualitySetting = setting;
   writeStored(GRAPHICS_STORAGE_KEYS.quality, setting);
   if (setting === 'auto') {
@@ -173,7 +162,6 @@ export function setQualitySetting(setting: QualitySetting): void {
 }
 
 export function setRendererSetting(setting: RendererSetting): void {
-  if (process.env.NODE_ENV === 'development') tempRecord('graphics:setRendererSetting', { setting }); // TEMP-RECORDER
   rendererSetting = setting;
   writeStored(GRAPHICS_STORAGE_KEYS.renderer, setting);
   recompute();
@@ -181,10 +169,6 @@ export function setRendererSetting(setting: RendererSetting): void {
 
 /** The GPU renderer failed (init error or lost context): use Canvas2D for the rest of the session. */
 export function reportGpuFailure(reason: unknown): void {
-  // TEMP-RECORDER: every call, with the reason (Error -> name/message/stack, capped)
-  if (process.env.NODE_ENV === 'development') {
-    tempRecord('graphics:reportGpuFailure', { reason, alreadyFailed: gpuFailed, renderer: snapshot.renderer });
-  }
   if (!gpuFailureWarned) {
     gpuFailureWarned = true;
     console.warn('[renderer] GPU renderer unavailable, falling back to Canvas2D:', reason);
@@ -200,7 +184,6 @@ export function reportGpuFailure(reason: unknown): void {
 export function armAutoQuality(atMs: number): void {
   autoArmed = true;
   auto = armAutoQualityState(auto, atMs + AUTO_QUALITY_CONFIG.warmupMs);
-  if (process.env.NODE_ENV === 'development') tempRecord('graphics:autoQuality', { decision: 'arm', holdUntil: auto.holdUntil }); // TEMP-RECORDER
 }
 
 /** The map is (re)starting: take no evidence until `armAutoQuality` is called again. */
@@ -220,21 +203,7 @@ export function holdAutoQuality(untilMs: number): void {
  */
 export function runAutoQualityCheck(sample: { frameP95: number; frameCount: number; windowStart: number; interacting: boolean }): void {
   if (qualitySetting !== 'auto') return;
-  const prev = auto;
   auto = stepAutoQuality(auto, sample, deviceValue(AUTO_QUALITY_CONFIG.dropAboveMs, isMobileDevice));
-  // TEMP-RECORDER: auto-quality decisions (streak changes, pending drop, drop)
-  if (
-    process.env.NODE_ENV === 'development' &&
-    (prev.level !== auto.level || prev.pending !== auto.pending || prev.overCount !== auto.overCount)
-  ) {
-    tempRecord('graphics:autoQuality', {
-      decision: prev.level !== auto.level ? 'drop' : auto.pending ? 'pending' : 'streak',
-      from: prev.level,
-      to: auto.level,
-      overCount: auto.overCount,
-      sample,
-    });
-  }
   recompute();
 }
 
@@ -246,8 +215,6 @@ export function getActivePreset(): QualityPreset {
 export function getGraphicsSnapshot(): GraphicsSnapshot {
   return snapshot;
 }
-
-let tempLastRenderDpr = 0; // TEMP-RECORDER
 
 /**
  * Render device pixel ratio (use instead of `window.devicePixelRatio`).
@@ -263,11 +230,6 @@ export function getRenderDpr(): number {
     dpr = sessionAutoDpr || autoRenderDpr(raw, isMobileDevice);
   } else {
     dpr = Math.min(raw, activePreset.dprCap);
-  }
-  // TEMP-RECORDER: render DPR changes (one number compare per call)
-  if (process.env.NODE_ENV === 'development' && dpr !== tempLastRenderDpr) {
-    tempRecord('graphics:renderDpr', { from: tempLastRenderDpr, to: dpr, raw, dprCap: snapshot.renderDprCap, setting: qualitySetting });
-    tempLastRenderDpr = dpr;
   }
   return dpr;
 }
