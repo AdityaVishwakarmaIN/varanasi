@@ -951,39 +951,29 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
     }
   }, [grid, gridSize, structureVersion, roadNetworkVersion]);
   
-  // PERF: Continuously sync from latestStateRef for real-time grid updates
-  // This allows canvas to see simulation changes before React state syncs
-  useEffect(() => {
-    let animFrameId: number;
-    
-    const syncFromRef = () => {
-      animFrameId = requestAnimationFrame(syncFromRef);
-      
-      // Always keep latestStateRef data in sync for immediate draw loop access
-      const latest = latestStateRef.current;
-      if (!latest) return;
-      
-      if (latest.grid !== worldStateRef.current.grid) {
-        worldStateRef.current.grid = latest.grid;
-        worldStateRef.current.gridSize = latest.gridSize;
-      }
-      // Weather is owned by the simulation (S4-T2); the renderer only draws it
-      worldStateRef.current.cloudWeatherMode = latest.weather ?? DEFAULT_CLOUD_WEATHER_MODE;
+  // PERF: Sync latestStateRef into worldStateRef synchronously inside the main render loop
+  // (avoids a separate 60fps rAF loop that kept spinning even during battery-saver throttling)
+  const syncWorldStateFromRef = useCallback(() => {
+    const latest = latestStateRef.current;
+    if (!latest) return;
 
-      const latestStructureVersion = latest.structureVersion ?? gridVersionRef.current;
-      const latestRoadNetworkVersion = latest.roadNetworkVersion ?? roadNetworkVersionRef.current;
+    if (latest.grid !== worldStateRef.current.grid) {
+      worldStateRef.current.grid = latest.grid;
+      worldStateRef.current.gridSize = latest.gridSize;
+    }
+    // Weather is owned by the simulation (S4-T2); the renderer only draws it
+    worldStateRef.current.cloudWeatherMode = latest.weather ?? DEFAULT_CLOUD_WEATHER_MODE;
 
-      if (gridVersionRef.current !== latestStructureVersion) {
-        gridVersionRef.current = latestStructureVersion;
-      }
-      if (roadNetworkVersionRef.current !== latestRoadNetworkVersion) {
-        roadNetworkVersionRef.current = latestRoadNetworkVersion;
-        crossingPositionsRef.current = findRailroadCrossings(latest.grid, latest.gridSize);
-      }
-    };
-    
-    animFrameId = requestAnimationFrame(syncFromRef);
-    return () => cancelAnimationFrame(animFrameId);
+    const latestStructureVersion = latest.structureVersion ?? gridVersionRef.current;
+    const latestRoadNetworkVersion = latest.roadNetworkVersion ?? roadNetworkVersionRef.current;
+
+    if (gridVersionRef.current !== latestStructureVersion) {
+      gridVersionRef.current = latestStructureVersion;
+    }
+    if (roadNetworkVersionRef.current !== latestRoadNetworkVersion) {
+      roadNetworkVersionRef.current = latestRoadNetworkVersion;
+      crossingPositionsRef.current = findRailroadCrossings(latest.grid, latest.gridSize);
+    }
   }, [latestStateRef]);
 
   useEffect(() => {
@@ -3783,6 +3773,7 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
       const delta = Math.min((time - lastTime) / 1000, 0.3);
       lastTime = time;
       lastRenderTime = time;
+      syncWorldStateFromRef();
       const {
         updateCars, updateBuses, drawCars, drawBuses, spawnCrimeIncidents, updateCrimeIncidents, updateEmergencyVehicles,
         drawEmergencyVehicles, updatePedestrians, drawPedestrians, drawRecreationPedestrians, updateAirplanes, drawAirplanes,
@@ -4004,7 +3995,7 @@ export function CanvasIsometricGrid({ overlayMode, selectedTile, setSelectedTile
     return () => cancelAnimationFrame(animationFrameId);
   // PERF: Removed grid, gridSize, speed from deps - they're accessed via worldStateRef to avoid restarting animation on every tick
   // (the update/draw functions come from animationSystemsRef each frame, so they are not deps)
-  }, [canvasSize.width, canvasSize.height, visualHour, isMobile, festivalVisuals, latestStateRef]);
+  }, [canvasSize.width, canvasSize.height, visualHour, isMobile, festivalVisuals, latestStateRef, syncWorldStateFromRef]);
   
   // Day/Night cycle lighting rendering - extracted to useLightingSystem hook
   useLightingSystem({

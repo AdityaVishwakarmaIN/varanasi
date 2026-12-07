@@ -124,14 +124,14 @@ type GameContextValue = {
   setBudgetFunding: (key: keyof Budget, funding: number) => void;
   upgradeServiceBuilding: (x: number, y: number) => boolean; // Returns true if upgrade succeeded
   /** 'noMoney': the placement was valid but the city could not pay for it. */
-  placeAtTile: (x: number, y: number, isRemote?: boolean) => PlaceResult;
+  placeAtTile: (x: number, y: number) => PlaceResult;
   /** Runs many placeAtTile calls (a dragged rectangle) and recalculates the city's derived numbers once at the end. */
   placeBatch: (run: () => void) => void;
   beginPlacementStroke: () => void;
   endPlacementStroke: () => void;
   /** Undoes the last build / bulldoze (up to 10 deep). Returns false when there is nothing to undo. */
   undoLast: () => boolean;
-  finishTrackDrag: (pathTiles: { x: number; y: number }[], trackType: 'road' | 'rail', isRemote?: boolean) => void; // Create bridges after road/rail drag
+  finishTrackDrag: (pathTiles: { x: number; y: number }[], trackType: 'road' | 'rail') => void; // Create bridges after road/rail drag
   connectToCity: (cityId: string) => void;
   discoverCity: (cityId: string) => void;
   checkAndDiscoverCities: (onDiscover?: (city: { id: string; direction: 'north' | 'south' | 'east' | 'west'; name: string }) => void) => void;
@@ -928,14 +928,14 @@ export function GameProvider({
   }, []);
 
   const deferRecalcRef = useRef(false);
-  const placeAtTile = useCallback((x: number, y: number, isRemote = false): PlaceResult => {
+  const placeAtTile = useCallback((x: number, y: number): PlaceResult => {
     // Capture the tool synchronously before React batches the setState.
     const currentTool = latestStateRef.current.selectedTool;
     // Map-hidden tools (e.g. subway, terraform on Varanasi) can never be used, even if selected somehow.
     if (!isToolAvailable(currentTool, latestStateRef.current.mapId)) return 'unchanged';
 
-    // S5-T1: bulldozing a landmark asks first (a remote bulldoze was already confirmed by that player)
-    if (!isRemote && currentTool === 'bulldoze') {
+    // S5-T1: bulldozing a landmark asks first
+    if (currentTool === 'bulldoze') {
       const s = latestStateRef.current;
       const origin = findBuildingOrigin(s.grid, x, y, s.gridSize);
       if (origin && isLandmarkType(origin.buildingType)) {
@@ -994,17 +994,16 @@ export function GameProvider({
       return deferRecalcRef.current ? nextState : recalculateDerivedState(nextState);
     };
 
-    const recordUndo = !isRemote;
     const before = latestStateRef.current;
     const after = commit((prev) => {
       const next = applyPlacement(prev);
-      if (recordUndo && next !== prev) rememberForUndo(prev, next);
+      if (next !== prev) rememberForUndo(prev, next);
       return next;
     });
     if (after !== before) result = 'placed';
 
-    // S5-T9: sound for a local build/road/bulldoze that actually changed the tile.
-    const sfx = isRemote ? null : sfxForTool(currentTool);
+    // S5-T9: sound for a build/road/bulldoze that actually changed the tile.
+    const sfx = sfxForTool(currentTool);
     if (sfx && after.grid[y]?.[x] !== before.grid[y]?.[x]) playSfx(sfx);
     return result;
   }, [commit, rememberForUndo]);
@@ -1034,12 +1033,12 @@ export function GameProvider({
   }, [commit]);
 
   // Called after a road/rail drag operation to create bridges for water crossings
-  const finishTrackDrag = useCallback((pathTiles: { x: number; y: number }[], trackType: 'road' | 'rail', isRemote = false) => {
+  const finishTrackDrag = useCallback((pathTiles: { x: number; y: number }[], trackType: 'road' | 'rail') => {
     commit((prev) => {
       const bridged = createBridgesOnPath(prev, pathTiles, trackType);
       if (bridged === prev) return prev;
       // Bridges built by a drag join that drag's undo entry
-      if (!isRemote) rememberForUndo(prev, bridged, trackType);
+      rememberForUndo(prev, bridged, trackType);
       return recalculateDerivedState(bridged);
     });
   }, [commit, rememberForUndo]);
