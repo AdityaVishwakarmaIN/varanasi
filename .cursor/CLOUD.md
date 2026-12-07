@@ -21,7 +21,6 @@ This repository contains two isometric simulation games:
 
 - **Frontend-only**: No database or backend required for core functionality
 - **State storage**: localStorage (client-side)
-- **Supabase**: Optional, only for Co-op multiplayer features
 - **Rendering**: Custom HTML5 Canvas engine (no external game libraries)
 - **Hot reload**: Dev server uses Turbopack for fast compilation (~700ms ready time)
 
@@ -33,5 +32,3 @@ The codebase has pre-existing React Hooks warnings (`react-hooks/set-state-in-ef
 
 - `/` - IsoCity main game
 - `/coaster` - IsoCoaster theme park builder
-- `/coop/[roomCode]` - IsoCity multiplayer
-- `/coaster/coop/[roomCode]` - IsoCoaster multiplayer

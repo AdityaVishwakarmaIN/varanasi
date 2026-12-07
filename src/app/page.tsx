@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { GameProvider } from '@/context/GameContext';
-import { MultiplayerContextProvider } from '@/context/MultiplayerContext';
 import Game from '@/components/Game';
 import { PerfHud } from '@/components/game/PerfHud';
 import { BenchmarkRunner } from '@/components/game/BenchmarkRunner';
@@ -20,15 +19,13 @@ import { isDevMode } from '@/lib/devMode';
 import { CreditsButton } from '@/components/CreditsDialog';
 import { CrashSaveRegistrar, GameErrorBoundary } from '@/components/GameErrorBoundary';
 import { formatINR, formatPopulation } from '@/lib/format';
-import { CoopModal } from '@/components/multiplayer/CoopModal';
-import { FEATURES } from '@/lib/features';
 import { useMobile } from '@/hooks/useMobile';
 import { TitleBackdrop } from '@/components/TitleBackdrop';
-import { SavedCityMeta, GameState } from '@/types/game';
+import { SavedCityMeta } from '@/types/game';
 import { compressToUTF16 } from 'lz-string';
 import { LanguageSelector } from '@/components/ui/LanguageSelector';
 import { T, Var } from 'gt-next';
-import { Users, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import {
   backupIsoCityAutosave,
   clearIsoCityAutosave,
@@ -47,46 +44,6 @@ import { DEFAULT_CITY_NAMES } from '@/lib/mapConfig';
 import type { NewGameOptions } from '@/lib/newGame';
 import { localizeExampleState } from '@/lib/exampleCity';
 
-// Save a city to the saved cities index (for multiplayer cities)
-async function saveCityToIndex(state: GameState, roomCode?: string): Promise<void> {
-  if (typeof window === 'undefined') return;
-  try {
-    // Create city meta
-    const cityMeta: SavedCityMeta = {
-      id: state.id || `city-${Date.now()}`,
-      cityName: state.cityName || 'Co-op City',
-      population: state.stats.population,
-      money: state.stats.money,
-      year: state.year,
-      month: state.month,
-      gridSize: state.gridSize,
-      savedAt: Date.now(),
-      roomCode: roomCode,
-    };
-    
-    await updateIsoCitySavedCities((stored) => {
-      const cities = [...stored];
-      // Check if city already exists (by id or roomCode)
-      const existingIndex = cities.findIndex(c => 
-        c.id === cityMeta.id || (roomCode && c.roomCode === roomCode)
-      );
-      
-      if (existingIndex >= 0) {
-        // Update existing entry
-        cities[existingIndex] = cityMeta;
-      } else {
-        // Add new entry at the beginning
-        cities.unshift(cityMeta);
-      }
-      
-      // Keep only the last 20 cities
-      return cities.slice(0, 20);
-    });
-  } catch (e) {
-    console.error('Failed to save city to index:', e);
-  }
-}
-
 // Saved City Card Component
 function SavedCityCard({ city, onLoad, onDelete }: { city: SavedCityMeta; onLoad: () => void; onDelete?: () => void }) {
   return (
@@ -99,16 +56,10 @@ function SavedCityCard({ city, onLoad, onDelete }: { city: SavedCityMeta; onLoad
           <h3 className="text-foreground font-semibold truncate text-sm flex-1">
             {city.cityName}
           </h3>
-          {FEATURES.coop && city.roomCode && (
-            <span className="text-xs px-1.5 py-0.5 bg-ganga/15 text-ganga ring-1 ring-ganga/30 rounded-full shrink-0">
-              Co-op
-            </span>
-          )}
         </div>
         <div className="flex items-center gap-3 mt-1 text-xs font-mono text-sandstone/60">
           <span>Pop: {formatPopulation(city.population)}</span>
           <span className="text-marigold/80">{formatINR(city.money)}</span>
-          {FEATURES.coop && city.roomCode && <span className="text-ganga/70">{city.roomCode}</span>}
         </div>
       </button>
       {onDelete && (
@@ -198,20 +149,17 @@ export default function HomePage() {
   const [isChecking, setIsChecking] = useState(true);
   const [savedCities, setSavedCities] = useState<SavedCityMeta[]>([]);
   const [hasSaved, setHasSaved] = useState(false);
-  const [showCoopModal, setShowCoopModal] = useState(false);
   const [showResetDialog, setShowResetDialog] = useState(false);
   const [newGameOptions, setNewGameOptions] = useState<NewGameOptions | undefined>(undefined);
-  const [, setIsMultiplayer] = useState(false);
   const [startFreshGame, setStartFreshGame] = useState(false);
-  const [pendingRoomCode, setPendingRoomCode] = useState<string | null>(null);
   const [cityToDelete, setCityToDelete] = useState<SavedCityMeta | null>(null);
   const { isMobileDevice, isSmallScreen, isTouchDevice, screenHeight } = useMobile();
   // A phone held sideways is wide but short: it gets the phone layout too (as in Game.tsx).
   const isMobile = isMobileDevice || isSmallScreen || (isTouchDevice && screenHeight > 0 && screenHeight < 600);
-  // Co-op cities live in a remote room; hide them while co-op is off (the index entries are kept).
-  const visibleSavedCities = FEATURES.coop ? savedCities : savedCities.filter(c => !c.roomCode);
+  // Cities from the removed co-op mode (they have a roomCode) are hidden; their index entries are kept.
+  const visibleSavedCities = savedCities.filter(c => !c.roomCode);
 
-  // Check for saved game and room code in URL after mount
+  // Check for saved game after mount
   useEffect(() => {
     let cancelled = false;
     const checkSavedGame = async () => {
@@ -225,15 +173,7 @@ export default function HomePage() {
       setSavedCities(cities);
       setHasSaved(saved);
       setIsChecking(false);
-      
-      // Check for room code in URL (legacy format) - redirect to new format
-      const params = new URLSearchParams(window.location.search);
-      const roomCode = params.get('room');
-      if (FEATURES.coop && roomCode && roomCode.length === 5) {
-        // Redirect to new /coop/XXXXX format
-        window.location.replace(`/coop/${roomCode.toUpperCase()}`);
-        return;
-      }
+
       // ?bench=120|160: go straight into the game; BenchmarkRunner loads the benchmark city
       if (parseBenchmarkParams(window.location.search).bench !== null) {
         setShowGame(true);
@@ -254,9 +194,8 @@ export default function HomePage() {
   // Handle exit from game - refresh saved cities list
   const handleExitGame = () => {
     setShowGame(false);
-    setIsMultiplayer(false);
     setStartFreshGame(false);
-    // Clear room code from URL
+    // Clear any query string from the URL
     window.history.replaceState({}, '', '/');
     // Wait for the game's final saves (started on unmount) before listing.
     // The macrotask yield lets React commit the unmount first.
@@ -276,10 +215,7 @@ export default function HomePage() {
     // Only the autosave is replaced; cities saved from Settings stay in the list.
     await clearIsoCityAutosave();
     setShowResetDialog(false);
-    setShowCoopModal(false);
-    setPendingRoomCode(null);
     setHasSaved(false);
-    setIsMultiplayer(false);
     setNewGameOptions(options);
     setStartFreshGame(true);
     window.history.replaceState({}, '', '/');
@@ -288,15 +224,7 @@ export default function HomePage() {
 
   // Load a saved city
   const loadSavedCity = (city: SavedCityMeta) => {
-    // If it's a multiplayer city, navigate to the room
-    if (FEATURES.coop && city.roomCode) {
-      window.history.replaceState({}, '', `/coop/${city.roomCode}`);
-      setPendingRoomCode(city.roomCode);
-      setShowCoopModal(true);
-      return;
-    }
-    
-    // Otherwise copy it into the autosave slot, which GameProvider loads.
+    // Copy it into the autosave slot, which GameProvider loads.
     // First keep the current autosave city as "<name> (auto-backup)" (5b).
     backupIsoCityAutosave(city.id)
       .catch((e) => console.error('Failed to back up the current city:', e))
@@ -329,49 +257,6 @@ export default function HomePage() {
     }
   };
 
-  // Handle co-op game start
-  const handleCoopStart = async (isHost: boolean, initialState?: GameState, roomCode?: string) => {
-    setIsMultiplayer(true);
-    
-    if (isHost && initialState) {
-      // Host starts with the state they created - save it so GameProvider loads it
-      try {
-        const compressed = compressToUTF16(JSON.stringify(initialState));
-        await writeIsoCityAutosaveRaw(compressed);
-        
-        // Also save to saved cities index so it appears on homepage
-        if (roomCode) {
-          await saveCityToIndex(initialState, roomCode);
-        }
-      } catch (e) {
-        console.error('Failed to save co-op state:', e);
-      }
-      setStartFreshGame(false);
-    } else if (isHost) {
-      // Host without state - fallback to fresh game
-      setStartFreshGame(true);
-    } else if (initialState) {
-      // Guest received state from host - save it so GameProvider loads it
-      try {
-        const compressed = compressToUTF16(JSON.stringify(initialState));
-        await writeIsoCityAutosaveRaw(compressed);
-        
-        // Also save to saved cities index so it appears on homepage
-        if (roomCode) {
-          await saveCityToIndex(initialState, roomCode);
-        }
-      } catch (e) {
-        console.error('Failed to save co-op state:', e);
-      }
-      setStartFreshGame(false);
-    } else {
-      // Guest without state - fallback to fresh game
-      setStartFreshGame(true);
-    }
-    
-    setShowGame(true);
-  };
-
   if (isChecking) {
     return (
       <main className="theme-dark min-h-screen bg-background title-jaali flex items-center justify-center">
@@ -394,14 +279,11 @@ export default function HomePage() {
       </main>
     );
 
-    // Always wrap in MultiplayerContextProvider so players can invite others from within the game
     return (
       <GameErrorBoundary>
-        <MultiplayerContextProvider>
-          <GameProvider startFresh={startFreshGame} newGameOptions={newGameOptions}>
-            {gameContent}
-          </GameProvider>
-        </MultiplayerContextProvider>
+        <GameProvider startFresh={startFreshGame} newGameOptions={newGameOptions}>
+          {gameContent}
+        </GameProvider>
       </GameErrorBoundary>
     );
   }
@@ -416,11 +298,6 @@ export default function HomePage() {
   };
 
   const handleLoadExample = async () => {
-    // Clear any room code from URL to prevent multiplayer conflicts
-    if (window.location.search.includes('room=')) {
-      window.history.replaceState({}, '', '/');
-      setPendingRoomCode(null);
-    }
     const response = await fetch('/example-states/example_state_9.json');
     const exampleState = localizeExampleState(await response.json());
     try {
@@ -450,13 +327,6 @@ export default function HomePage() {
       {hasSaved && (
         <Button onClick={() => setShowResetDialog(true)} variant="outline" className={secondaryButton}>
           <T>New Game</T>
-        </Button>
-      )}
-
-      {FEATURES.coop && (
-        <Button onClick={() => setShowCoopModal(true)} variant="outline" className={secondaryButton}>
-          <Users className="w-4 h-4" aria-hidden />
-          <T>Co-op</T>
         </Button>
       )}
 
@@ -540,14 +410,6 @@ export default function HomePage() {
 
   const dialogs = (
     <>
-      {FEATURES.coop && (
-        <CoopModal
-          open={showCoopModal}
-          onOpenChange={setShowCoopModal}
-          onStartGame={handleCoopStart}
-          pendingRoomCode={pendingRoomCode}
-        />
-      )}
       <NewGameDialog
         open={showResetDialog}
         onOpenChange={setShowResetDialog}
@@ -560,60 +422,56 @@ export default function HomePage() {
   // Mobile landing page
   if (isMobile) {
     return (
-      <MultiplayerContextProvider>
-        <main className="theme-dark title-stage title-stage-compact relative h-[100dvh] max-h-[100dvh] bg-background overflow-hidden">
-          <TitleBackdrop compact />
-          <div className="relative z-10 h-full flex flex-col items-center px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto short:grid short:grid-cols-2 short:content-center short:items-start short:gap-x-8 short:px-8">
-            {/* Top spacer and the menu block share the free height, so title + menu sit centred above the skyline */}
-            <div className="flex-1 short:hidden" aria-hidden />
-            <div className="flex-shrink-0 short:row-span-3 short:justify-self-center short:self-start"><TitleMark compact /></div>
-            <div className="flex w-full max-w-xs min-h-0 flex-[1_1_auto] flex-col">
-              <div className="mt-6 short:mt-0 w-full flex-shrink-0 animate-rise-in [animation-delay:120ms]">
-                {menu}
-              </div>
-              {visibleSavedCities.length > 0 && (
-                <div className="title-panel w-full mt-4 rounded-2xl p-3 min-h-[7rem] max-h-[40dvh] short:mt-2 short:min-h-0 short:max-h-24 flex flex-col animate-rise-in [animation-delay:200ms]">
-                  {savedList}
-                </div>
-              )}
+      <main className="theme-dark title-stage title-stage-compact relative h-[100dvh] max-h-[100dvh] bg-background overflow-hidden">
+        <TitleBackdrop compact />
+        <div className="relative z-10 h-full flex flex-col items-center px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto short:grid short:grid-cols-2 short:content-center short:items-start short:gap-x-8 short:px-8">
+          {/* Top spacer and the menu block share the free height, so title + menu sit centred above the skyline */}
+          <div className="flex-1 short:hidden" aria-hidden />
+          <div className="flex-shrink-0 short:row-span-3 short:justify-self-center short:self-start"><TitleMark compact /></div>
+          <div className="flex w-full max-w-xs min-h-0 flex-[1_1_auto] flex-col">
+            <div className="mt-6 short:mt-0 w-full flex-shrink-0 animate-rise-in [animation-delay:120ms]">
+              {menu}
             </div>
-            {/* Keeps the block above out of the skyline band (the footer sits in the river below it) */}
-            <div className="title-skyline-spacer short:hidden" aria-hidden />
-            <div className="w-full max-w-xs flex-shrink-0 pt-3 short:pt-1">{footer}</div>
+            {visibleSavedCities.length > 0 && (
+              <div className="title-panel w-full mt-4 rounded-2xl p-3 min-h-[7rem] max-h-[40dvh] short:mt-2 short:min-h-0 short:max-h-24 flex flex-col animate-rise-in [animation-delay:200ms]">
+                {savedList}
+              </div>
+            )}
           </div>
-          {dialogs}
-        </main>
-      </MultiplayerContextProvider>
+          {/* Keeps the block above out of the skyline band (the footer sits in the river below it) */}
+          <div className="title-skyline-spacer short:hidden" aria-hidden />
+          <div className="w-full max-w-xs flex-shrink-0 pt-3 short:pt-1">{footer}</div>
+        </div>
+        {dialogs}
+      </main>
     );
   }
 
   // Desktop landing page
   return (
-    <MultiplayerContextProvider>
-      <main className="theme-dark title-stage relative min-h-[100dvh] bg-background overflow-hidden">
-        <TitleBackdrop />
-        {/* The stage ends where the skyline band begins (padding = --title-reserve), so nothing in it can reach the art */}
-        <div className="relative z-10 flex h-[100dvh] min-h-[36rem] flex-col items-center px-8 pt-[clamp(1rem,3dvh,2rem)] pb-[var(--title-reserve)]">
-          {/* Equal growth for this spacer and the menu block centres title + menu in the stage */}
-          <div className="flex-1" aria-hidden />
-          <TitleMark />
-          <div className="relative mt-[clamp(1.25rem,3.5dvh,2.5rem)] flex w-full min-h-0 flex-[1_1_auto] justify-center">
-            <div className="w-60 animate-rise-in [animation-delay:120ms]">
-              {menu}
-            </div>
-            {/* Beside the menu (not under it) so it never pushes the menu down; capped at the stage bottom */}
-            {visibleSavedCities.length > 0 && (
-              <aside className="title-panel absolute top-0 left-[calc(50%+9rem)] w-[min(18rem,calc(50%-9rem))] max-h-[min(18rem,100%)] rounded-2xl p-3.5 flex flex-col animate-rise-in [animation-delay:200ms]">
-                {savedList}
-              </aside>
-            )}
+    <main className="theme-dark title-stage relative min-h-[100dvh] bg-background overflow-hidden">
+      <TitleBackdrop />
+      {/* The stage ends where the skyline band begins (padding = --title-reserve), so nothing in it can reach the art */}
+      <div className="relative z-10 flex h-[100dvh] min-h-[36rem] flex-col items-center px-8 pt-[clamp(1rem,3dvh,2rem)] pb-[var(--title-reserve)]">
+        {/* Equal growth for this spacer and the menu block centres title + menu in the stage */}
+        <div className="flex-1" aria-hidden />
+        <TitleMark />
+        <div className="relative mt-[clamp(1.25rem,3.5dvh,2.5rem)] flex w-full min-h-0 flex-[1_1_auto] justify-center">
+          <div className="w-60 animate-rise-in [animation-delay:120ms]">
+            {menu}
           </div>
+          {/* Beside the menu (not under it) so it never pushes the menu down; capped at the stage bottom */}
+          {visibleSavedCities.length > 0 && (
+            <aside className="title-panel absolute top-0 left-[calc(50%+9rem)] w-[min(18rem,calc(50%-9rem))] max-h-[min(18rem,100%)] rounded-2xl p-3.5 flex flex-col animate-rise-in [animation-delay:200ms]">
+              {savedList}
+            </aside>
+          )}
         </div>
-        <div className="absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 px-8">{footer}</div>
+      </div>
+      <div className="absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 px-8">{footer}</div>
 
-        {dialogs}
-      </main>
-    </MultiplayerContextProvider>
+      {dialogs}
+    </main>
   );
 }
 

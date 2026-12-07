@@ -7,7 +7,7 @@ import { Tile } from '@/types/game';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PlayIcon, PauseIcon, CloseIcon } from '@/components/ui/Icons';
-import { LogOut, Users } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -61,7 +61,6 @@ export function MobileTopBar({
   onTogglePowerOverlay,
   onToggleWaterOverlay,
   onCalendarEventClick,
-  onShare,
   onExit,
 }: { 
   selectedTile: Tile | null;
@@ -76,7 +75,6 @@ export function MobileTopBar({
   onToggleWaterOverlay?: () => void;
   /** Calendar-strip event clicked (festivals open the Event panel, S5-T4). */
   onCalendarEventClick?: (id: string) => void;
-  onShare?: () => void;
   onExit?: () => void;
 }) {
   const { state, setSpeed, visualHour, saveCity, discardUnsavedChanges } = useGame();
@@ -176,19 +174,8 @@ export function MobileTopBar({
               </span>
             </button>
 
-            {/* Language selector, Share, and Exit button group */}
+            {/* Language selector and Exit button group */}
             <LanguageSelector useDrawer iconSize={14} />
-
-            {onShare && (
-              <button
-                onClick={onShare}
-                className="h-11 w-11 p-0 m-0 flex items-center justify-center text-chrome-muted hover:text-chrome-text"
-                title="Invite Players"
-                aria-label="Invite Players"
-              >
-                <Users size={16} strokeWidth={1.75} aria-hidden />
-              </button>
-            )}
 
             {onExit && (
               <button

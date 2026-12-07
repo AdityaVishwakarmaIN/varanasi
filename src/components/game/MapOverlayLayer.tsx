@@ -5,7 +5,7 @@
  * absolute coordinates, Game.tsx hands its floating UI to five named regions:
  *
  *   top-left      notifications (bell, live status chips), citizen voices, notification toasts
- *   top-right     persistent panels in one column: co-op card, tile info, tip, getting-started checklist
+ *   top-right     persistent panels in one column: tile info, tip, getting-started checklist
  *   bottom-left   view overlay legend + overlay bar
  *   bottom-centre transient messages: banners, paused bar, toasts (undo, save error, placement errors),
  *                 and the tool hint as a slim line at the very bottom

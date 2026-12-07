@@ -24,7 +24,7 @@ Varanasi is a fork of IsoCity turned into a hard-sandbox city builder set in rea
 - Shipped: Milestone 1 (Varanasi map, ghats, Ganga Health, tourism, boats) and Sprints 1-5 (performance and controls; Varanasi and the Ganga; Indian city life; seasons and crises; festivals, landmarks and launch).
 - Open: unticked tasks in the sprint docs - S1-T13 (real-hardware measurement), S2-T11, S3-T11, S4-T12, S5-T12 (launch checklist). Grep `- \[ \]` in `documentation/game-plan/`.
 - S5-T11 (undo) is marked skipped, yet `src/lib/undo.ts` and `UndoToast.tsx` exist. Read the code before assuming either way.
-- Cut from v1 (design doc section 6.2): pre-built old-city start and scenario missions, multiplayer (code hidden), other languages, heritage-vs-development, government schemes, idle progress.
+- Cut from v1 (design doc section 6.2): pre-built old-city start and scenario missions, multiplayer (code removed), other languages, heritage-vs-development, government schemes, idle progress.
 - Types live in `src/games/isocity/types/*`; `src/types/game.ts` only re-exports.
 
 ## Geography (Varanasi map)
